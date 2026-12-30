@@ -1,0 +1,154 @@
+input_boolean:
+  vitapower_automatisch:
+    name: VitaPower automatisch aansturen
+    icon: mdi:battery-sync
+  vitapower_ontladen_vrijgegeven:
+    name: VitaPower dynamisch ontladen vrijgegeven
+    icon: mdi:battery-minus
+
+  vitapower_ontlaadplanning:
+    name: VitaPower ontlaadplanning actief
+    icon: mdi:calendar-clock
+
+input_select:
+  vitapower_zonregeling:
+    name: VitaPower zonneprognose
+    icon: mdi:solar-power
+    options: ["Simulatie", "Uit", "Actief"]
+  vitapower_soc_min:
+    name: VitaPower Ondergrens (%)
+    options: ["10","12","14","16","18","20","24","30","40","50"]
+  vitapower_soc_max:
+    name: VitaPower Bovengrens (%)
+    options: ["100","98","96","94","92","90","88","86","84","82","80","70","60"]
+  vitapower_laden_w:
+    name: VitaPower Maximaal laden (W)
+    options: ["2000","1750","1500","1250","1000","750","500"]
+  vitapower_ontladen_w:
+    name: VitaPower Maximaal ontladen (W)
+    options: ["2000","1750","1500","1250","1000","750","500"]
+  vitapower_huis_pct:
+    name: VitaPower Deel van huisvraag (%)
+    options: ["90","95","85","80","75","70","60","50"]
+  vitapower_minimum_w:
+    name: VitaPower Minimumvermogen (W)
+    options: ["100","150","200","250","300","400","500"]
+  vitapower_horizon_uur:
+    name: VitaPower Vooruitkijken (uur)
+    options: ["30","12","18","24","36","48"]
+  vitapower_pauze_min:
+    name: VitaPower Wachttijd na laden (min)
+    options: ["5","6","8","10","15","20","30"]
+  vitapower_voordeel_pct:
+    name: VitaPower Prijsvoordeel na verliezen (%)
+    options: ["20","10","15","25","30","40","50","75","100"]
+  vitapower_ontlaadstand:
+    name: VitaPower ontlaadstand
+    options:
+      - Huisverbruik volgen
+      - Vol vermogen
+
+input_datetime:
+  vitapower_ontlaadstart:
+    name: VitaPower ontlaadstart
+    has_date: true
+    has_time: true
+  vitapower_ontlaadeinde:
+    name: VitaPower ontlaadeinde
+    has_date: true
+    has_time: true
+  vitapower_laatste_laadopdracht:
+    name: VitaPower laatste laadopdracht
+    has_date: true
+    has_time: true
+
+input_number:
+  vitapower_laatste_opdracht:
+    name: VitaPower laatst verstuurd vermogen
+    min: -2000
+    max: 2000
+    step: 1
+    mode: box
+    unit_of_measurement: W
+
+script:
+  vitapower_ontladen_inplannen:
+    alias: VitaPower ontladen inplannen
+    sequence:
+      - if:
+          - condition: template
+            value_template: >-
+              {{ is_state('input_boolean.vitapower_automatisch','on')
+                 and is_state('input_boolean.vitapower_ontlaadplanning','off')
+                 and not is_state('input_boolean.meterkast_vitapower_laadplanning_actief','on')
+                 and now().timestamp() < state_attr('input_datetime.vitapower_ontlaadstart','timestamp')|float(0)
+                 < state_attr('input_datetime.vitapower_ontlaadeinde','timestamp')|float(0) }}
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.vitapower_ontlaadplanning
+        else:
+          - stop: Kies een toekomstige start en een later einde. Zet automatisch aansturen aan en annuleer eerst andere handmatige planningen.
+            error: true
+
+# Passieve weergave van de Python-regelaar. Geen opdrachten vanuit YAML.
+template:
+- triggers:
+  - trigger: event
+    event_type: vitapower_python_update
+  sensor:
+  - name: VitaPower prijsmodus
+    unique_id: vitapower_prijsmodus
+    state: '{{ trigger.event.data.plan.mode }}'
+    attributes:
+      huidige_prijs: '{{ trigger.event.data.plan.price }}'
+      ontlaadgrens: '{{ trigger.event.data.plan.limit }}'
+      geldig_tot: '{{ trigger.event.data.plan.until }}'
+      laaduren: '{{ trigger.event.data.plan.hours }}'
+      handmatig_bezig: '{{ trigger.event.data.plan.session_now }}'
+      wacht_op_laadvenster: '{{ trigger.event.data.plan.wait_regular }}'
+      bijlaaduur: '{{ trigger.event.data.plan.extra }}'
+      bijlaaddoel_pct: '{{ trigger.event.data.plan.goal }}'
+      huisvraag_w: '{{ trigger.event.data.plan.avg }}'
+      verbruik_tot_laden_kwh: '{{ trigger.event.data.plan.demand }}'
+      horizon_tot: '{{ trigger.event.data.plan.horizon }}'
+      gebruikte_uren: '{{ trigger.event.data.plan.past }}'
+      regelaar: Python
+  - name: VitaPower doelvermogen
+    unique_id: vitapower_doelvermogen
+    unit_of_measurement: W
+    device_class: power
+    state: '{{ trigger.event.data.power }}'
+    attributes:
+      reden: '{{ trigger.event.data.reason }}'
+      gepland: '{{ trigger.event.data.gepland }}'
+      netvermogen: '{{ trigger.event.data.net }}'
+      regelaar: Python
+- triggers:
+  - trigger: event
+    event_type: vitapower_huisprognose
+  sensor:
+  - name: VitaPower huisprognose
+    unique_id: vitapower_huisprognose
+    unit_of_measurement: W
+    device_class: power
+    state: "{{ trigger.event.data.rows[0].w }}"
+    attributes:
+      uren: "{{ trigger.event.data.rows }}"
+      meeturen: "{{ trigger.event.data.count }}"
+      shelly_uren: "{{ trigger.event.data.direct }}"
+      controle: "{{ trigger.event.data.check }}"
+      live_uren: "{{ trigger.event.data.live_n }}"
+      live_fout: "{{ trigger.event.data.live }}"
+      profieluren: "{{ trigger.event.data.used }}"
+      berekend: "{{ trigger.event.data.stamp * 300 }}"
+
+- triggers:
+  - trigger: event
+    event_type: vitapower_zonnebalans
+  sensor:
+  - name: VitaPower zonnebalans
+    unique_id: vitapower_zonnebalans
+    state: "{{ trigger.event.data.details.status }}"
+    attributes:
+      prognose: "{{ trigger.event.data.details }}"

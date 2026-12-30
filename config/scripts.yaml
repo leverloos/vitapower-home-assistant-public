@@ -1,0 +1,38 @@
+vitapower_laden_inplannen:
+  alias: VitaPower laden inplannen
+  description: Plan een laadsessie van 2 uur op 2000 watt.
+  mode: single
+  sequence:
+  - variables:
+      start_timestamp: '{{ as_timestamp(states(''input_datetime.meterkast_vitapower_laadstart''),
+        0) }}
+
+        '
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ start_timestamp | float(0) > as_timestamp(now()) + 30
+          }}
+
+          '
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.meterkast_vitapower_laadplanning_actief
+      - action: persistent_notification.create
+        data:
+          notification_id: vitapower_laadplanning
+          title: VitaPower laadplanning
+          message: 'Laden is ingepland voor {{ as_datetime(start_timestamp | float(0))
+            | as_local }}. Vermogen: 2000 W. Duur: 2 uur.
+
+            '
+    default:
+    - action: persistent_notification.create
+      data:
+        notification_id: vitapower_laadplanning
+        title: VitaPower laadplanning
+        message: 'De gekozen starttijd ligt niet voldoende in de toekomst. Kies een
+          nieuwe datum en tijd.
+
+          '

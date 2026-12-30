@@ -1,0 +1,35 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "VitaPower Energy Manager",
+        "description": "Selecteer de bestaande Home Assistant-sensoren die de Energy Manager moet uitlezen. De automatische regeling kan via de Reader batterijcommando's sturen. Laat deze uit tot alle meetwaarden gecontroleerd zijn.",
+        "data": {
+          "price_entity": "Inkoopprijs",
+          "grid_power_entity": "Netvermogen (P1)",
+          "battery_soc_entity": "Batterijlading (SOC)",
+          "battery_power_entity": "Batterijvermogen"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Instellingen energieregeling",
+        "description": "Deze instellingen sturen alleen de simulatie. De batterij wordt niet aangestuurd.",
+        "data": {
+          "export_price_entity": "Terugleverprijs",
+          "initial_battery_cost": "Geschatte startkostprijs batterijvoorraad (EUR/kWh)",
+          "round_trip_efficiency": "Geschat totaal batterijrendement (%)",
+          "self_use_threshold": "Minimaal prijsvoordeel eigen verbruik (%)",
+          "export_threshold": "Minimaal prijsvoordeel terugleveren (%)",
+          "min_soc": "Minimale batterijreserve (%)",
+          "max_charge_power": "Maximaal laadvermogen (W)",
+          "max_discharge_power": "Maximaal ontlaadvermogen (W)",
+          "self_use_power_percent": "Maximaal deel geschat huisverbruik uit batterij (%)"
+        }
+      }
+    }
+  }
+}

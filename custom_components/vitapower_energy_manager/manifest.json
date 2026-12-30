@@ -1,0 +1,11 @@
+{
+  "domain": "vitapower_energy_manager",
+  "name": "Batterij aansturing",
+  "version": "0.2.0",
+  "documentation": "https://www.home-assistant.io/",
+  "dependencies": [],
+  "codeowners": [],
+  "requirements": [],
+  "config_flow": true,
+  "iot_class": "local_polling"
+}

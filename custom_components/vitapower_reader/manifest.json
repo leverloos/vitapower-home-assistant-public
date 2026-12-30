@@ -1,0 +1,11 @@
+{
+  "domain": "vitapower_reader",
+  "name": "Batterij- en huismetingen",
+  "version": "0.1.0",
+  "documentation": "https://www.home-assistant.io/",
+  "dependencies": [],
+  "codeowners": [],
+  "requirements": [],
+  "config_flow": true,
+  "iot_class": "local_polling"
+}

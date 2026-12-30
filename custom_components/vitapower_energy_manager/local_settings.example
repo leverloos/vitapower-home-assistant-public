@@ -1,0 +1,2 @@
+# Kopieer dit bestand lokaal als local_settings.py. Gebruik uitsluitend een vertrouwde lokale meter.
+SHELLY_URL = "http://shelly.example.invalid/rpc/Shelly.GetStatus"

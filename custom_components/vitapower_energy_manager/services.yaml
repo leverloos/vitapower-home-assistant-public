@@ -1,0 +1,14 @@
+set_power:
+  name: Automatisch vermogen instellen
+  description: Volgt de actieve VitaPower-regeling. Positief ontlaadt, negatief laadt en nul stopt.
+  fields:
+    power_w:
+      name: Vermogen
+      required: true
+      selector:
+        number:
+          min: -2000
+          max: 2000
+          step: 1
+          mode: box
+          unit_of_measurement: W

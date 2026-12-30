@@ -1,0 +1,8 @@
+{
+  "domain": "vitapower_diagnostics",
+  "name": "Batterij Diagnose",
+  "version": "0.1.0",
+  "config_flow": true,
+  "iot_class": "local_polling",
+  "codeowners": []
+}

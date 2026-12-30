@@ -1,0 +1,34 @@
+charge_500w:
+  name: Batterij laden met 500 W
+  description: Start het laden van de VitaPower met 500 watt.
+
+discharge_500w:
+  name: Batterij ontladen met 500 W
+  description: Start het ontladen van de VitaPower met 500 watt.
+
+stop:
+  name: Batterij stoppen
+  description: Zet het ingestelde batterijvermogen op 0 watt.
+
+charge_for:
+  name: Batterij handmatig laden
+  description: Stelt het laadvermogen en de looptijd in.
+  fields:
+    power_w:
+      name: Laadvermogen
+      required: true
+      selector:
+        number:
+          min: 100
+          max: 2000
+          unit_of_measurement: W
+          mode: box
+    duration_seconds:
+      name: Looptijd
+      required: true
+      selector:
+        number:
+          min: 60
+          max: 7200
+          unit_of_measurement: s
+          mode: box

@@ -1,0 +1,21 @@
+mqtt:
+  sensor:
+    - name: VitaPower MQTT ingang
+      unique_id: vitapower_mqtt_ingang
+      default_entity_id: sensor.vitapower_mqtt_ingang
+      state_topic: "vitapower/batterij/meter/v1"
+      json_attributes_topic: "vitapower/batterij/meter/v1"
+      value_template: "{{ value_json.seq }}"
+      expire_after: 3
+      qos: 0
+
+homeassistant:
+  packages:
+    vitapower_sturing: !include vitapower_sturing.yaml
+
+recorder:
+  exclude:
+    entities:
+      - sensor.vitapower_shelly
+      - sensor.vitapower_mqtt_ingang
+      - sensor.vitapower_doelvermogen

@@ -1,0 +1,9 @@
+# Alleen bij een nieuwe installatie zonder deze bestaande helpers.
+input_boolean:
+  meterkast_vitapower_laadplanning_actief:
+    name: VitaPower laadplanning actief
+input_datetime:
+  meterkast_vitapower_laadstart:
+    name: VitaPower laadstart
+    has_date: true
+    has_time: true

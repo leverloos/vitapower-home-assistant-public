@@ -1,0 +1,3 @@
+test_laadmeting:
+  name: VitaPower zelftest
+  description: Test de energiemeting en de codering van vermogensopdrachten.

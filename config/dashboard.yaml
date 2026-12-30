@@ -1,0 +1,1030 @@
+views:
+  - type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Actuele energie
+            heading_style: title
+            icon: mdi:home-lightning-bolt
+          - type: grid
+            columns: 4
+            square: false
+            grid_options:
+              columns: full
+              rows: auto
+            cards:
+              - type: tile
+                entity: sensor.acculading
+                name: Acculading
+                icon: mdi:battery
+                color: green
+              - type: tile
+                entity: sensor.batterijvermogen
+                name: Accuvermogen
+                icon: mdi:battery-charging
+                color: blue
+              - type: tile
+                entity: sensor.alphaess_p1_totaalvermogen
+                name: Netvermogen
+                icon: mdi:transmission-tower
+                color: amber
+              - type: tile
+                entity: sensor.omvormervermogen_totaal
+                name: Omvormer
+                icon: mdi:lightning-bolt
+                color: green
+      - type: grid
+        cards:
+          - type: heading
+            heading: Stroomprijs
+            heading_style: title
+            icon: mdi:chart-bar
+          - type: custom:zonneplan-price-card
+            entity: sensor.meterkast_budget_thuis_prijzen_huidige_prijs
+            title: Budget Energie
+            view: hour
+            decimals: 1
+            hours_past: 1
+            show_selector: true
+      - type: grid
+        cards:
+          - type: heading
+            heading: Automatische regeling
+            heading_style: title
+            icon: mdi:battery-sync
+          - type: vertical-stack
+            grid_options:
+              columns: full
+              rows: auto
+            cards:
+              - type: markdown
+                content: >
+                  {% set mode = states('sensor.vitapower_prijsmodus') %}
+
+                  {% set plan = state_attr('sensor.vitapower_prijsmodus',
+                  'laaduren') or [] %}
+
+                  {% set power = states('sensor.vitapower_doelvermogen') |
+                  int(0) %}
+
+                  {% set threshold = state_attr('sensor.vitapower_prijsmodus',
+                  'ontlaadgrens') %}
+
+                  **Prijsmodus** {{ mode }} · **Doelvermogen** {{ power | abs }}
+                  W{{ ' laden' if power < 0 else ' ontladen' if power > 0 else
+                  '' }}
+
+
+                  {{ state_attr('sensor.vitapower_doelvermogen', 'reden') or
+                  'Wachten op sensorgegevens.' }}
+
+                  {% if is_number(threshold) %}
+
+                  **Ontlaadgrens** € {{ '%.3f' | format(threshold) |
+                  replace('.', ',') }}/kWh
+
+                  {% endif %}
+
+                  {% for start in plan if start + 3600 > as_timestamp(now()) %}
+
+                  - **Laden** {{ start | timestamp_custom('%d-%m %H:%M', true)
+                  }}–{{ (start + 3600) | timestamp_custom('%H:%M', true) }}
+
+                  {% endfor %}
+
+
+                  Schakel automatisch aansturen uit vóór handmatige
+                  batterijbediening.
+              - type: entities
+                entities:
+                  - entity: input_boolean.vitapower_automatisch
+                    name: Automatisch aansturen
+                  - entity: input_boolean.vitapower_ontladen_vrijgegeven
+                    name: Dynamisch ontladen vrijgeven
+      - type: grid
+        cards:
+          - type: heading
+            heading: Laadgeschiedenis
+            heading_style: title
+            icon: mdi:chart-line
+          - type: markdown
+            content: |-
+              {% set e = 'sensor.vitapower_laatste_laadverlies' %}
+              {% set rows = state_attr(e,'sessies') or [] %}
+              {% set a = state_attr(e,'actieve_meting') or {} %}
+              {% macro n(x) -%}{{ ('%.1f'|format(x))|replace('.', ',') }}{%- endmacro %}
+              {% macro wh(x) -%}{{ n(x) ~ ' Wh' if x is number else '—' }}{%- endmacro %}
+              **{{ state_attr(e,'status') or 'Wachten op meting' }}**{% if a %} · DC {{ wh(a.get('gemeten_dc_wh')) }} · AC {{ wh(a.get('gemeten_ac_wh')) }}{% if a.get('meetgat') %} · {{ 'deelmeting' if a.get('gedeeltelijk') else 'meetgat' }}{% endif %}{% endif %}
+
+              {% if rows %}
+              | Start | Accu DC | Net/PV AC | Verlies |
+              |:--|--:|--:|--:|
+              {% for r in rows -%}
+              {% set dc = r.get('geladen_dc_kwh') -%}
+              {% set ac = r.get('afgenomen_ac_kwh') -%}
+              {% set approx = r.meetkwaliteit == 'Schatting' -%}
+              {% set ok = (approx or r.meetkwaliteit == 'Geldig') and r.verlies_pct is number and 0 <= r.verlies_pct <= 100 -%}
+              | {{ as_timestamp(r.begin)|timestamp_custom('%d-%m %H:%M') }} | {{ '≈' if r.get('interpolatie_dc_s',0) > 0 else '' }}{{ wh(dc*1000) if dc is number else (wh(r.gemeten_dc_deel_wh) ~ '*' if r.get('gemeten_dc_deel_wh') is number else '—') }} | {{ '≈' if r.get('overbrugd_ac_s',0) > 0 else '' }}{{ wh(ac*1000) if ac is number else (wh(r.ac_wh) ~ '*' if r.get('ac_wh') is number else '—') }} | {{ ('≈' if approx else '') ~ n(r.verlies_pct) ~ '%' if ok else '—' }} |
+              {% endfor %}
+              {% set last = rows[0] %}
+              {% if last.meetkwaliteit in ['Geldig','Schatting'] and last.verlies_wh is number and last.verlies_wh >= 0 %}
+              Laatste verlies · {{ '≈' if last.meetkwaliteit == 'Schatting' else '' }}{{ wh(last.verlies_wh) }}
+              {% endif %}
+
+              {% if last.get('methode') %}
+              AC en DC per seconde · Shelly-controle {{ wh(last.get('teller_wh')) }} · teller min AC {{ wh(last.get('teller_min_ac_wh')) }}
+              {% endif %}
+              {% if rows|selectattr('gemeten_dc_deel_wh','defined')|list|length %}\* Deelmeting · geen volledig totaal{% endif %}
+              {% for r in rows if r.meetkwaliteit != 'Geldig' %}
+
+              **{{ as_timestamp(r.begin)|timestamp_custom('%d-%m %H:%M') }}** · {{ r.meetkwaliteit }}{% if r.get('oorzaken') %} · {{ r.oorzaken|join(', ') }}{% endif %}
+              {% endfor %}
+              {% else %}
+              Nog geen afgeronde sessie.
+              {% endif %}
+          - type: heading
+            heading: Ontlaadgeschiedenis
+            heading_style: title
+            icon: mdi:battery-minus
+          - type: markdown
+            content: |-
+              {% set e = 'sensor.vitapower_laatste_ontlaadverlies' %}
+              {% set rows = state_attr(e,'sessies') or [] %}
+              {% set a = state_attr(e,'actieve_meting') or {} %}
+              {% macro n(x) -%}{{ ('%.1f'|format(x))|replace('.', ',') }}{%- endmacro %}
+              {% macro wh(x) -%}{{ n(x) ~ ' Wh' if x is number else '—' }}{%- endmacro %}
+              **{{ state_attr(e,'status') or 'Wachten op meting' }}**{% if a %} · DC {{ wh(a.get('gemeten_dc_wh')) }} · AC {{ wh(a.get('gemeten_ac_wh')) }}{% if a.get('meetgat') %} · {{ 'deelmeting' if a.get('gedeeltelijk') else 'meetgat' }}{% endif %}{% endif %}
+
+              {% if rows %}
+              | Start | Accu DC | Huis/net AC | Verlies |
+              |:--|--:|--:|--:|
+              {% for r in rows -%}
+              {% set dc = r.get('ontladen_dc_kwh') -%}
+              {% set ac = r.get('geleverd_ac_kwh') -%}
+              {% set approx = r.meetkwaliteit == 'Schatting' -%}
+              {% set ok = (approx or r.meetkwaliteit == 'Geldig') and r.verlies_pct is number and 0 <= r.verlies_pct <= 100 -%}
+              | {{ as_timestamp(r.begin)|timestamp_custom('%d-%m %H:%M') }} | {{ '≈' if r.get('interpolatie_dc_s',0) > 0 else '' }}{{ wh(dc*1000) if dc is number else (wh(r.gemeten_dc_deel_wh) ~ '*' if r.get('gemeten_dc_deel_wh') is number else '—') }} | {{ '≈' if r.get('overbrugd_ac_s',0) > 0 else '' }}{{ wh(ac*1000) if ac is number else (wh(r.ac_wh) ~ '*' if r.get('ac_wh') is number else '—') }} | {{ ('≈' if approx else '') ~ n(r.verlies_pct) ~ '%' if ok else '—' }} |
+              {% endfor %}
+              {% set last = rows[0] %}
+              {% if last.meetkwaliteit in ['Geldig','Schatting'] and last.verlies_wh is number and last.verlies_wh >= 0 %}
+              Laatste verlies · {{ '≈' if last.meetkwaliteit == 'Schatting' else '' }}{{ wh(last.verlies_wh) }}
+              {% endif %}
+
+              {% if last.get('methode') %}
+              AC en DC per seconde · Shelly-controle {{ wh(last.get('teller_wh')) }} · teller min AC {{ wh(last.get('teller_min_ac_wh')) }}
+              {% endif %}
+              {% if rows|selectattr('gemeten_dc_deel_wh','defined')|list|length %}\* Deelmeting · geen volledig totaal{% endif %}
+              {% for r in rows if r.meetkwaliteit != 'Geldig' %}
+
+              **{{ as_timestamp(r.begin)|timestamp_custom('%d-%m %H:%M') }}** · {{ r.meetkwaliteit }}{% if r.get('oorzaken') %} · {{ r.oorzaken|join(', ') }}{% endif %}
+              {% endfor %}
+              {% else %}
+              Nog geen afgeronde sessie.
+              {% endif %}
+          - type: markdown
+            title: Laadcurve vanaf 100% SOC
+            content: |-
+              {% set id = 'sensor.vitapower_laatste_laadverlies' %}
+              {% set a = (state_attr(id,'actieve_meting') or {}).get('na_vol') %}
+              {% set f = a or state_attr(id,'laatste_vol') %}
+              {% if f %}
+              **{{ 'Actief' if a else 'Laatste meting' }} · {{ as_timestamp(f.begin)|timestamp_custom('%d-%m %H:%M:%S') }}**{% if f.onzeker %} · controleer meetgaten{% endif %}
+
+              Extra naar accu **{{ f.dc_wh|string|replace('.',',') }} Wh** · AC {{ f.ac_wh|string|replace('.',',') }} Wh
+
+              {% if f.curve %}
+              {% set piek = [1,f.curve|map(attribute=1)|max]|max %}
+              DC-vermogen in de tijd · piek {{ piek }} W
+
+              {% for groep in f.curve|batch(32) %}
+              `{% for p in groep %}{{ '▁▂▃▄▅▆▇█'[(p[1]*7/piek)|round(0)|int] }}{% endfor %}`
+
+              {% endfor %}
+              | Tijd | DC | Extra DC |
+              |:--|--:|--:|
+              {% for p in f.curve[-8:] -%}
+              | +{{ p[0] }} s | {{ p[1] }} W | {{ p[2]|string|replace('.',',') }} Wh |
+              {% endfor %}
+              {% endif %}
+              {% else %}
+              Nog geen laadsessie met 100% gemeten. Bij de eerste 100% begint de registratie van extra energie en DC-vermogen.
+              {% endif %}
+          - type: history-graph
+            title: Batterijvermogen en stroom
+            hours_to_show: 24
+            refresh_interval: 10
+            entities:
+              - entity: sensor.batterijvermogen
+                name: Batterijvermogen
+              - entity: sensor.batterijstroom
+                name: Batterijstroom
+      - type: grid
+        cards:
+          - type: heading
+            heading: Handmatige bediening
+            heading_style: title
+            icon: mdi:battery-cog
+          - type: grid
+            columns: 3
+            square: false
+            cards:
+              - type: button
+                name: Laden 500 W
+                icon_height: 34px
+                icon: mdi:battery-arrow-up
+                color: green
+                tap_action:
+                  action: perform-action
+                  perform_action: vitapower_reader.charge_500w
+                  confirmation:
+                    text: Weet je zeker dat je de batterij wilt laden met 500 W?
+              - type: button
+                name: Ontladen 500 W
+                icon_height: 34px
+                icon: mdi:battery-arrow-down
+                color: orange
+                tap_action:
+                  action: perform-action
+                  perform_action: vitapower_reader.discharge_500w
+                  confirmation:
+                    text: Weet je zeker dat je de batterij wilt ontladen met 500 W?
+              - type: button
+                name: Stop
+                icon_height: 34px
+                icon: mdi:stop-circle
+                color: red
+                tap_action:
+                  action: perform-action
+                  perform_action: vitapower_reader.stop
+                  confirmation:
+                    text: Weet je zeker dat je de batterij wilt stoppen?
+          - type: vertical-stack
+            cards:
+              - type: entities
+                title: Laadsessie plannen
+                show_header_toggle: false
+                entities:
+                  - entity: input_datetime.meterkast_vitapower_laadstart
+                    name: Startdatum en tijd
+                  - entity: input_boolean.meterkast_vitapower_laadplanning_actief
+                    name: Laadplanning actief
+              - type: horizontal-stack
+                cards:
+                  - type: button
+                    name: Laden inplannen
+                    icon_height: 34px
+                    icon: mdi:battery-clock
+                    color: green
+                    tap_action:
+                      action: perform-action
+                      perform_action: script.vitapower_laden_inplannen
+                      confirmation:
+                        text: Plan 2 uur laden met het ingestelde laadvermogen?
+                  - type: button
+                    name: Planning annuleren
+                    icon_height: 34px
+                    icon: mdi:calendar-remove
+                    color: red
+                    tap_action:
+                      action: perform-action
+                      perform_action: input_boolean.turn_off
+                      target:
+                        entity_id: input_boolean.meterkast_vitapower_laadplanning_actief
+          - type: vertical-stack
+            cards:
+              - type: entities
+                title: Ontlaadsessie plannen
+                show_header_toggle: false
+                entities:
+                  - entity: input_datetime.vitapower_ontlaadstart
+                    name: Start
+                  - entity: input_datetime.vitapower_ontlaadeinde
+                    name: Einde
+                  - entity: input_select.vitapower_ontlaadstand
+                    name: Stand
+              - type: markdown
+                content: >-
+                  {% if is_state('input_boolean.vitapower_ontlaadplanning','on')
+                  %}
+
+                  {% set a = (state_attr('sensor.vitapower_shelly','em1:0') or
+                  {}).get('act_power') | float(none) %}
+
+                  {% set doel = states('sensor.vitapower_doelvermogen') |
+                  float(0) %}
+
+                  {% if not
+                  state_attr('sensor.vitapower_doelvermogen','gepland') %}
+
+                  **Ingepland**
+
+                  {% elif a is none or not has_value('sensor.vitapower_shelly')
+                  or (as_timestamp(now()) -
+                  as_timestamp(states.sensor.vitapower_shelly.last_reported,0))
+                  > 3 %}
+
+                  **Wachten op actuele Shelly-meting**
+
+                  {% elif a < -30 %}
+
+                  **Ontladen · {{ (-a) | round(0) }} W gemeten**
+
+                  {% elif doel > 0 %}
+
+                  **Geen ontlading gemeten** · Doel {{ doel | int }} W
+
+                  {% else %}
+
+                  **Gepauzeerd** · {{
+                  state_attr('sensor.vitapower_doelvermogen','reden') or
+                  'Wachten op metingen' }}
+
+                  {% endif %}
+
+                  Wijzigen annuleert de planning.
+
+                  {% elif is_state('input_boolean.vitapower_automatisch','off')
+                  %}
+
+                  Zet automatisch aansturen aan om te plannen.
+
+                  {% else %}
+
+                  Geen ontlaadsessie gepland.
+
+                  {% endif %}
+
+
+                  {% if is_state('input_select.vitapower_ontlaadstand','Vol
+                  vermogen') %}
+
+                  Tot {{ states('input_select.vitapower_ontladen_w') }} W.
+                  Overschot gaat naar het net.
+
+                  {% else %}
+
+                  {{ states('input_select.vitapower_huis_pct') }}% van de
+                  huisvraag na aftrek van zon, tot {{
+                  states('input_select.vitapower_ontladen_w') }} W.
+
+                  {% endif %}
+
+                  Stopt bij {{ states('input_select.vitapower_soc_min') ~ '%' if
+                  has_value('input_select.vitapower_soc_min') else 'de
+                  ingestelde grens' }} of op de eindtijd. Daarna geldt de
+                  prijsregeling.
+              - type: horizontal-stack
+                cards:
+                  - type: button
+                    name: Ontladen inplannen
+                    icon: mdi:battery-clock-outline
+                    color: orange
+                    icon_height: 34px
+                    tap_action:
+                      action: perform-action
+                      perform_action: script.vitapower_ontladen_inplannen
+                      confirmation:
+                        text: >-
+                          Plan de gekozen ontlaadsessie? Vol vermogen staat
+                          teruglevering toe.
+                  - type: button
+                    name: Annuleren
+                    icon: mdi:calendar-remove
+                    color: red
+                    icon_height: 34px
+                    tap_action:
+                      action: perform-action
+                      perform_action: input_boolean.turn_off
+                      target:
+                        entity_id: input_boolean.vitapower_ontlaadplanning
+      - type: grid
+        cards:
+          - type: heading
+            heading: Shelly Pro 3EM
+            heading_style: title
+            icon: mdi:meter-electric-outline
+          - type: markdown
+            grid_options:
+              columns: full
+              rows: auto
+            content: "{% set m = 'sensor.vitapower_shelly' %}\n{% macro row(label,key,digits,divisor=1) -%}\n| {{ label }} | {% for i in range(3) -%}\n{%- set part = state_attr(m, ('em1data:' if divisor==1000 else 'em1:') ~ i) or {} -%}\n{{ ((part[key]/divisor) | round(digits) | string | replace('.',',')) ~ ('\_kWh' if divisor==1000 else '') if has_value(m) and is_number(part.get(key)) else '—' }} | {% endfor %}\n{%- endmacro %}\n| Meting | A · Batterij | B · Huis | C · Zon |\n|:--|--:|--:|--:|\n{{ row('Vermogen (W)','act_power',1) }}\n{{ row('Spanning (V)','voltage',1) }}\n{{ row('Stroom (A)','current',3) }}\n{{ row('Schijnbaar (VA)','aprt_power',1) }}\n{{ row('Arbeidsfactor','pf',2) }}\n{{ row('Frequentie (Hz)','freq',2) }}\n{{ row('Afname','total_act_energy',4,1000) }}\n{{ row('Teruglevering','total_act_ret_energy',4,1000) }}\n\n**{{ state_attr(m,'bron') if has_value(m) else 'Geen actuele meting' }}** · {{ states(m) if has_value(m) else '—' }} · Negatief vermogen betekent teruglevering.\n"
+      - type: grid
+        cards:
+          - type: heading
+            heading: Batterijdiagnose
+            heading_style: title
+            icon: mdi:battery-heart-outline
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: tile
+                entity: sensor.maximaal_laadvermogen_bms
+                name: Laadlimiet
+                icon: mdi:battery-arrow-down
+              - type: tile
+                entity: sensor.maximaal_ontlaadvermogen_bms
+                name: Ontlaadlimiet
+                icon: mdi:battery-arrow-up
+              - type: tile
+                entity: sensor.maximale_laadstroom_bms
+                name: Max. laadstroom
+                icon: mdi:current-dc
+              - type: tile
+                entity: sensor.maximale_ontlaadstroom_bms
+                name: Max. ontlaadstroom
+                icon: mdi:current-dc
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+              - type: tile
+                entity: sensor.hoogste_celtemperatuur
+                name: Warmste cel
+                icon: mdi:thermometer-high
+              - type: tile
+                entity: sensor.laagste_celtemperatuur
+                name: Koudste cel
+                icon: mdi:thermometer-low
+              - type: tile
+                entity: sensor.omvormertemperatuur
+                name: Omvormertemp.
+                icon: mdi:thermometer
+              - type: tile
+                entity: sensor.batterijgezondheid_soh
+                name: Accugezondheid
+                icon: mdi:battery-heart-outline
+                color: green
+          - type: tile
+            entity: sensor.batterijspanning
+            name: Batterijspanning
+            icon: mdi:current-dc
+          - type: tile
+            entity: sensor.batterijstroom
+            name: Batterijstroom
+            icon: mdi:current-dc
+    title: VitaPower
+    cards: []
+  - title: Zonneprognose
+    path: zonneprognose
+    icon: mdi:solar-power
+    cards:
+      - type: markdown
+        title: Zonneprognose
+        content: "{% set k = 'sensor.zonsimulatie_knmi_vandaag' %}\n{% set o = 'sensor.zonsimulatie_vandaag' %}\n{% set wp = states('sensor.zonsimulatie_wp') %}\n{% if is_number(wp) and wp | float > 0 %}\n**Eigen dak · {{ wp | int }} Wp**\n{% elif state_attr(o,'referentie') or state_attr(k,'referentie') %}\n**Referentiedak · 1.000 Wp · zuid · 35°**\n{% else %}\n**Prognoses ophalen**\n{% endif %}\n\n[Dakvlakken instellen](/config/integrations/integration/vitapower_solar) · [Zonnebalans](/dashboard-energie/zonnebalans) · {{ states('sensor.vitapower_zonnebalans') if has_value('sensor.vitapower_zonnebalans') else 'Wachten op prognose' }}\n\n{% macro fmt(x) -%}\n{{ ('%.3f' | format(x|float)) | replace('.', ',') ~ '\_kWh' if is_number(x) else '—' }}\n{%- endmacro %}\n{% set a = states(k) %}\n{% set b = states(o) %}\n{% set c = states('sensor.zonsimulatie_knmi_morgen') %}\n{% set d = states('sensor.zonsimulatie_morgen') %}\n\n| Dag | KNMI | Open-Meteo | Verschil¹ |\n|:--|--:|--:|--:|\n| Vandaag | {{ fmt(a) }} | {{ fmt(b) }} | {{ fmt(a|float - b|float) if is_number(a) and is_number(b) else '—' }} |\n| Morgen | {{ fmt(c) }} | {{ fmt(d) }} | {{ fmt(c|float - d|float) if is_number(c) and is_number(d) else '—' }} |\n\n{% set kh = state_attr(k,'uurvermogen_w') or {} %}\n{% set oh = state_attr(o,'uurvermogen_w') or {} %}\n{% set ns = namespace(ac=0,bc=0,count=0,first='') %}\n{% for h in kh | sort if h in oh and h[:10] == now().strftime('%Y-%m-%d') %}\n{% if not ns.count %}{% set ns.first = h[11:16] %}{% endif %}\n{% set ns.count = ns.count + 1 %}\n{% set ns.ac = ns.ac + kh[h] %}\n{% set ns.bc = ns.bc + oh[h] %}\n{% endfor %}\n{% if ns.count and not is_number(a) %}\n**Vandaag vanaf {{ ns.first }}** · {{ ns.count }} gedeelde uren, afgerond\n\nKNMI **{{ ns.ac }} Wh** · Open-Meteo **{{ ns.bc }} Wh**\n{% endif %}\n\n¹ KNMI min Open-Meteo. Een streepje betekent dat de dag nog onvolledig is.\n\n{% for e in [k,o] %}\n{% set stamp = state_attr(e,'modeltijd' if e == k else 'opgehaald') %}\n**{{ 'KNMI-model' if e == k else 'Open-Meteo opgehaald' }}** {{ as_timestamp(stamp) | timestamp_custom('%d-%m %H:%M') if stamp else '' }} {{ state_attr(e,'melding') or '' }}\n\n{% endfor %}\n{% set stats = state_attr(k,'overdracht') or {} %}\n{% if stats.get('mode') == 'Selectief' %}\n**KNMI · Selectief** · {{ ((stats.body + stats.headers) / 1000) | round(1) | string | replace('.', ',') }} kB ontvangen² · {{ stats.calls }} deelverzoeken\n\n\n² Bestandsdelen en antwoordheaders voor 60 uur. Landelijk bestand {{ state_attr(k,'download_mb') | string | replace('.', ',') }} MB.\n{% elif stats.get('mode') == 'Volledig' %}\n**KNMI · Volledig bestand** · {{ state_attr(k,'download_mb') }} MB\n{% elif state_attr(k,'download_mb') %}\n**KNMI · Bestaande cache** · landelijk bestand {{ state_attr(k,'download_mb') }} MB\n{% endif %}\n\n[KNMI HARMONIE](https://dataplatform.knmi.nl/dataset/harmonie-arome-cy43-p1-1-0) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · lokaal omgerekend naar PV · [Open-Meteo](https://open-meteo.com/)"
+      - type: markdown
+        title: Vandaag · Gemiddeld vermogen
+        content: >-
+          {% set k =
+          state_attr('sensor.zonsimulatie_knmi_vandaag','uurvermogen_w') or {}
+          %}
+
+          {% set o = state_attr('sensor.zonsimulatie_vandaag','uurvermogen_w')
+          or {} %}
+
+          {% set day = (now() + timedelta(days=0)).strftime('%Y-%m-%d') %}
+
+          {% set all_hours = (k.keys() | list + o.keys() | list) | unique | sort
+          %}
+
+          {% if all_hours %}
+
+          | Uur | KNMI | Open-Meteo | Verschil |
+
+          |:--|--:|--:|--:|
+
+          {% for h in all_hours if h[:10] == day -%}
+
+          {% set a = k.get(h) -%}
+
+          {% set b = o.get(h) -%}
+
+          {% if a or b or (h[11:13] | int >= 8 and h[11:13] | int <= 16) -%}
+
+          | {{ h[11:16] }} | {{ a ~ ' W' if a is number else '—' }} | {{ b ~ '
+          W' if b is number else '—' }} | {{ (a-b) ~ ' W' if a is number and b
+          is number else '—' }} |
+
+          {% endif -%}
+
+          {% endfor %}
+
+          {% else %}
+
+          Wachten op uurgegevens.
+
+          {% endif %}
+      - type: markdown
+        title: Morgen · Gemiddeld vermogen
+        content: >-
+          {% set k =
+          state_attr('sensor.zonsimulatie_knmi_vandaag','uurvermogen_w') or {}
+          %}
+
+          {% set o = state_attr('sensor.zonsimulatie_vandaag','uurvermogen_w')
+          or {} %}
+
+          {% set day = (now() + timedelta(days=1)).strftime('%Y-%m-%d') %}
+
+          {% set all_hours = (k.keys() | list + o.keys() | list) | unique | sort
+          %}
+
+          {% if all_hours %}
+
+          | Uur | KNMI | Open-Meteo | Verschil |
+
+          |:--|--:|--:|--:|
+
+          {% for h in all_hours if h[:10] == day -%}
+
+          {% set a = k.get(h) -%}
+
+          {% set b = o.get(h) -%}
+
+          {% if a or b or (h[11:13] | int >= 8 and h[11:13] | int <= 16) -%}
+
+          | {{ h[11:16] }} | {{ a ~ ' W' if a is number else '—' }} | {{ b ~ '
+          W' if b is number else '—' }} | {{ (a-b) ~ ' W' if a is number and b
+          is number else '—' }} |
+
+          {% endif -%}
+
+          {% endfor %}
+
+          {% else %}
+
+          Wachten op uurgegevens.
+
+          {% endif %}
+  - title: Instellingen
+    path: vitapower-instellingen
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: entities
+            title: Accu en omvormer
+            show_header_toggle: false
+            entities:
+              - entity: input_select.vitapower_soc_min
+                name: Ondergrens (%)
+              - entity: input_select.vitapower_soc_max
+                name: Bovengrens (%)
+              - entity: input_select.vitapower_laden_w
+                name: Maximaal laden (W)
+              - entity: input_select.vitapower_ontladen_w
+                name: Maximaal ontladen (W)
+              - entity: input_select.vitapower_minimum_w
+                name: Minimumvermogen (W)
+      - type: grid
+        cards:
+          - type: entities
+            title: Automatische regeling
+            show_header_toggle: false
+            entities:
+              - entity: input_select.vitapower_huis_pct
+                name: Deel van de huisvraag (%)
+              - entity: input_select.vitapower_horizon_uur
+                name: Vooruitkijken (uur)
+              - entity: input_select.vitapower_pauze_min
+                name: Pauze na laden (min)
+              - entity: input_select.vitapower_voordeel_pct
+                name: Prijsvoordeel na verliezen (%)
+          - type: markdown
+            content: >
+              **Wijzigingen gelden vanaf de volgende regelcyclus.** Het BMS kan
+              het vermogen verder beperken.
+
+
+              De planner gebruikt alleen beschikbare uurprijzen. De pauze geldt
+              vóór automatisch ontladen.
+  - title: Diagnose
+    path: vitapower-diagnose
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            title: Terugkoppeling
+            content: >
+              {% set e = 'sensor.vitapower_regelstatus' %}
+
+              ## {{ states(e) }}
+
+
+              {{ state_attr(e,'reden') or 'Wachten op de regeling' }}
+
+
+              | Vermogen | W |
+
+              |:--|--:|
+
+              | Doel | {{ state_attr(e,'doel_w') if state_attr(e,'doel_w') is
+              number else '—' }} |
+
+              | Laatst verstuurd | {{ state_attr(e,'opdracht_w') if
+              state_attr(e,'opdracht_w') is number else '—' }} |
+
+              | Gemeten via Shelly A | {{ state_attr(e,'gemeten_w') if
+              state_attr(e,'gemeten_w') is number else '—' }} |
+
+
+              Positief is ontladen. Negatief is laden.
+
+
+              {% set stamp = state_attr(e,'opdracht_tijd') %}
+
+              **Laatste opdracht** · {{ as_timestamp(stamp) |
+              timestamp_custom('%d-%m %H:%M:%S') if stamp else 'Nog geen sinds
+              opstarten' }}
+
+
+              **Actieve Readers** · {{ state_attr(e,'reader_aantal') or 0 }}
+
+
+              {% if state_attr(e,'afwijking_s') %}
+
+              **Afwijking** · {{ state_attr(e,'afwijking_s') }} s
+
+              {% endif %}
+
+              {% if state_attr(e,'laatste_fout') %}
+
+              **Laatste fout** · {{ state_attr(e,'laatste_fout') }}
+
+              {% endif %}
+          - type: markdown
+            content: >
+              Bij 30 seconden aanhoudende afwijking verschijnt een melding in
+              Home Assistant. Bij herstel verdwijnt die vanzelf.
+      - type: grid
+        cards:
+          - type: entities
+            title: Accu en planning
+            show_header_toggle: false
+            entities:
+              - entity: sensor.batterijlading
+                name: Acculading
+              - entity: sensor.maximaal_laadvermogen_bms
+                name: BMS · laden
+              - entity: sensor.maximaal_ontlaadvermogen_bms
+                name: BMS · ontladen
+              - entity: sensor.vitapower_prijsmodus
+                name: Prijsmodus
+              - entity: sensor.vitapower_shelly
+                name: Laatste Shelly-meting
+          - type: markdown
+            title: Shelly · verbinding
+            content: >
+              {% set m = 'sensor.vitapower_shelly' %}
+
+              **{{ state_attr(m,'bron') if has_value(m) else 'Geen actuele
+              meting' }}** · elke seconde
+
+
+              Laatste MQTT-bericht · {{ state_attr(m,'laatste_mqtt') |
+              timestamp_custom('%H:%M:%S') if state_attr(m,'laatste_mqtt') else
+              '—' }}
+
+
+              | Sinds herstart | Aantal |
+
+              |:--|--:|
+
+              | MQTT ontvangen en verwerkt | {{ state_attr(m,'berichten') or 0
+              }} |
+
+              | Ontbrekende volgnummers | {{ state_attr(m,'gemist') or 0 }} |
+
+              | Onderbrekingen langer dan 3 s | {{
+              state_attr(m,'onderbrekingen') or 0 }} |
+
+              | Afgekeurde berichten | {{ state_attr(m,'afgekeurd') or 0 }} |
+
+              | HTTP-opvragen bij uitval | {{ state_attr(m,'opvragen') or 0 }} |
+
+              | Mislukte HTTP-opvragen | {{ state_attr(m,'fouten') or 0 }} |
+
+
+              Zonder actuele meting pauzeert de automatische regeling.
+          - type: markdown
+            title: Sessiemeting
+            content: >
+              {% for id in
+              ['sensor.vitapower_laatste_laadverlies','sensor.vitapower_laatste_ontlaadverlies']
+              %}
+
+              **{{ state_attr(id,'status') or 'Wachten op metingen' }}**
+
+
+              {% set a = state_attr(id,'actieve_meting') or {} %}
+
+              {% set r = state_attr(id,'laatste_meting') or {} %}
+
+              {% if a %}
+
+              Gemeten DC · {{ a.get('gemeten_dc_wh', '—') }} Wh
+
+              {% if a.get('meetgat') %}**Meetgat in deze sessie** · {{ a.meetgat
+              }} · {{ 'Onvolledig' if a.get('gedeeltelijk') else 'Beoordeling
+              bij afsluiten' }}{% endif %}
+
+              {% endif %}
+
+              Laatste afgesloten {{ 'laadsessie' if id.endswith('_laadverlies')
+              else 'ontlaadsessie' }} · {{ r.get('meetkwaliteit','Nog geen
+              meting') }}
+
+              {% if r.get('methode') and r.get('teller_min_ac_wh') is number %}
+
+              AC {{ r.ac_wh }} Wh · DC {{ r.dc_wh }} Wh · Shelly {{ r.teller_wh }} Wh · verschil {{ r.teller_min_ac_wh }} Wh
+
+              De teller kan ook standbyverbruik en delen van een aangrenzende minuut bevatten.
+
+              {% endif %}
+
+              {% for reden, tijd in (r.get('oorzaken') or {}).items() %}
+
+              {{ as_timestamp(tijd)|timestamp_custom('%H:%M:%S') }} · {{ reden
+              }}
+
+              {% endfor %}
+
+              {% if r.get('gemeten_dc_deel_wh') is number %}
+
+              Gedeeltelijk gemeten DC · {{ r.gemeten_dc_deel_wh }} Wh
+
+              {% endif %}
+
+
+              {% endfor %}
+  - title: Huisverbruik
+    path: huisverbruik
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: markdown
+            title: Verwacht huisverbruik
+            content: >
+              {% set e = 'sensor.vitapower_huisprognose' %}
+
+              {% set r = state_attr(e, 'uren') or [] %}
+
+              {% if r and r[0].w is number %}
+
+              ## {{ r[0].w }} W · dit uur
+
+
+              {% set h = r[1:25] | selectattr('w','number') | list %}
+
+              {% if h %}
+
+              **{{ ((h | sum(attribute='w'))/1000) | round(2) | string |
+              replace('.', ',') }} kWh** in de volgende {{ h | length }} volle
+              uren
+
+
+              {% set peak = h | max(attribute='w') %}
+
+              Hoogste uur · {{ peak.ts | timestamp_custom('%d-%m %H:%M') }} ·
+              **{{ peak.w }} W**
+
+              {% endif %}
+
+
+              {{ state_attr(e,'profieluren') }} van {{ r | length }} uurvakken
+              gebruiken het profiel in de planning.
+
+              {% else %}
+
+              Wachten op de eerste bruikbare huisgegevens.
+
+              {% endif %}
+          - type: markdown
+            title: Hoe goed voorspellen we?
+            content: >
+              {% set e = 'sensor.vitapower_huisprognose' %}
+
+              {% set c = state_attr(e,'controle') or {} %}
+
+              {% set n = state_attr(e,'live_uren') | int(0) %}
+
+              {% set l = state_attr(e,'live_fout') or [] %}
+
+              {% if c.get('mae') is number %}
+
+              Gemiddelde absolute fout over {{ c.get('count') }} historische
+              uren
+
+
+              | Methode | Fout |
+
+              |:--|--:|
+
+              | Uurprofiel | **{{ c.mae }} W** |
+
+              | Gemiddelde vorige 6 uur | {{ c.baseline }} W |
+
+              {% endif %}
+
+
+              **Live vergelijking** · {{ n }} uur met Shelly B
+
+
+              {% if n %}
+
+              Profiel {{ l[0] }} W fout · bestaande regeling {{ l[1] }} W fout
+
+              {% endif %}
+
+              {% if n < 24 %}
+
+              Na 24 vergelijkbare meeturen bepaalt de live vergelijking welke
+              methode de planner gebruikt.
+
+              {% endif %}
+
+
+              **Bronnen** · {{ state_attr(e,'shelly_uren') | int(0) }} uur
+              rechtstreeks van Shelly B op {{ state_attr(e,'meeturen') | int(0)
+              }} uur historie. Overige uren zijn schattingen op basis van P1 en
+              batterijvermogen.
+      - type: grid
+        cards:
+          - type: markdown
+            title: Uurverwachting
+            content: >
+              {% set r = state_attr('sensor.vitapower_huisprognose','uren') or
+              [] %}
+
+              {% if r %}
+
+              | Start | Huis | Planning |
+
+              |:--|--:|:--|
+
+              {% for h in r[:12] -%}
+
+              | {{ h.ts | timestamp_custom('%d-%m %H:%M') }} | {{ h.w ~ ' W' if
+              h.w is number else '—' }} | {{ 'Profiel' if h.use else
+              'Gemiddelde' }} |
+
+              {% endfor %}
+
+
+              De eerste rij is het lopende uur. De planner rekent alleen de
+              resterende tijd mee.
+
+              {% else %}
+
+              Nog geen uurverwachting beschikbaar.
+
+              {% endif %}
+          - type: markdown
+            title: Verder vooruit
+            content: >
+              {% set r = state_attr('sensor.vitapower_huisprognose','uren') or
+              [] %}
+
+              {% if r | length > 12 %}
+
+              | Start | Huis | Planning |
+
+              |:--|--:|:--|
+
+              {% for h in r[12:] -%}
+
+              | {{ h.ts | timestamp_custom('%d-%m %H:%M') }} | {{ h.w ~ ' W' if
+              h.w is number else '—' }} | {{ 'Profiel' if h.use else
+              'Gemiddelde' }} |
+
+              {% endfor %}
+
+              {% endif %}
+  - title: Zonnebalans
+    path: zonnebalans
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: entities
+            title: Zonnebalans
+            show_header_toggle: false
+            entities:
+              - entity: input_select.vitapower_zonregeling
+                name: Gewenste stand
+              - entity: sensor.vitapower_zonnebalans
+                name: Werkelijke stand
+          - type: markdown
+            title: Volgende laadsessie
+            content: >
+              {% set p = state_attr('sensor.vitapower_zonnebalans','prognose')
+              or {} %}
+
+              {% if p.get('uren') %}
+
+              {% macro pct(x) %}{{ x ~ '%' if x is number else '—' }}{% endmacro
+              %}
+
+              {% macro fmt(x) %}{{ ('%.2f'|format(x))|replace('.', ',') ~ ' kWh'
+              if x is number else '—' }}{% endmacro %}
+
+              {% macro slot(x) %}{{ x[0] | timestamp_custom('%d-%m %H:%M') if x
+              else '—' }}{% endmacro %}
+
+              | Verwachting | Zonder zon | Met zon |
+
+              |:--|--:|--:|
+
+              | Eerste laaduur | {{ slot(p.uren_zonder) }} | {{ slot(p.uren_met)
+              }} |
+
+              | Laaddoel | {{ pct(p.doel_zonder) }} | {{ pct(p.doel_met) }} |
+
+              | Nodig uit net | {{ fmt(p.net_zonder) }} | {{ fmt(p.net_met) }} |
+
+
+              {% if not p.actief %}De zon heeft geen invloed op de regeling.{%
+              else %}De regeling gebruikt de zonneprognose.{% endif %} De
+              schatting houdt geen rekening met een kort laadvenster of
+              beperkingen van het BMS.
+
+
+              **Energiebalans · {{ states('input_select.vitapower_horizon_uur')
+              }} uur**
+
+
+              | Energie | Verwacht |
+
+              |:--|--:|
+
+              | Huisverbruik | {{ fmt(p.huis_kwh) }} |
+
+              | Zonneproductie met marge | {{ fmt(p.zon_kwh) }} |
+
+              | Direct verbruikt | {{ fmt(p.direct_kwh) }} |
+
+              | Resterende huisvraag | **{{ fmt(p.netto_kwh) }}** |
+
+              | Overschot | {{ fmt(p.overschot_kwh) }} |
+
+
+              {{ p.bron | join(' en ') or 'Geen actuele bron' }} · {{ p.dekking
+              }} van {{ p.uren | length }} uurvakken met zongegevens.
+
+
+              {% if p.profieluren < p.uren | length %}Voor {{ p.profieluren }}
+              uurvakken is het huisprofiel betrouwbaar genoeg voor de
+              planning.{% endif %}
+
+              {% else %}
+
+              Wachten op het huisprofiel en de eerste berekening.
+
+              {% endif %}
+          - type: markdown
+            content: >
+              **Rekenmethode**
+
+
+              Bij twee bronnen telt 80% van de laagste prognose, bij één bron
+              60%. Alleen gelijktijdig huisverbruik telt mee. Een overschot
+              wordt nooit als geladen energie geboekt.
+      - type: grid
+        cards:
+          - type: markdown
+            title: Huisvraag per uur
+            content: >
+              {% set p = state_attr('sensor.vitapower_zonnebalans','prognose')
+              or {} %}
+
+              {% if p.get('uren') %}
+
+              Gemiddeld vermogen in watt. Een streepje betekent dat de
+              zonneprognose ontbreekt.
+
+
+              | Uur | Huis | Zon | Resterend |
+
+              |:--|--:|--:|--:|
+
+              {% for h in p.uren -%}
+
+              | {{ h.ts | timestamp_custom('%d-%m %H:%M') }} | {{ h.huis }} | {{
+              h.zon if h.zon is number else '—' }} | {{ h.netto }} |
+
+              {% endfor %}
+
+              {% else %}
+
+              Nog geen uurwaarden beschikbaar.
+
+              {% endif %}
